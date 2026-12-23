@@ -1,0 +1,34 @@
+{
+  "created_utc": "2026-12-23T16:52:57+00:00",
+  "git": {
+    "commit": "49eee3d",
+    "dirty": false
+  },
+  "gpu": "GeForce 940MX (compute capability 5.0)",
+  "cpu": "Intel(R) Core(TM) i5-7200U CPU @ 2.50GHz",
+  "cpu_logical_cores": 4,
+  "os": "Windows-10-10.0.19045-SP0",
+  "python": "3.14.6",
+  "numpy": "2.5.5",
+  "numpy_blas": {
+    "name": "scipy-openblas",
+    "version": "0.3.34.237.2"
+  },
+  "seed": 0,
+  "gpu_timing": {
+    "warmup": 3,
+    "reps": 10,
+    "time": "median and min of CUDA-event kernel times",
+    "e2e": "median host-clock time of H2D A,B + kernel + D2H C (pageable memory)"
+  },
+  "cpu_timing": {
+    "warmup": 5,
+    "reps": 20,
+    "time": "median and min of perf_counter around a @ b (float32, default BLAS threads)"
+  },
+  "kernel_max_dim": {
+    "naive": 2048,
+    "naive_uncoalesced": 1536
+  },
+  "validation": "float64 reference; pass if |err| <= gamma(K+1) * (|A| @ |B|) everywhere"
+}
