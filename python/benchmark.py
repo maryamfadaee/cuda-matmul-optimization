@@ -45,6 +45,8 @@ KERNEL_MAX_DIM = {
     "naive_uncoalesced": 1536,
     "tiled_16": 2048,
     "tiled_32": 2048,
+    "reg_2x2": 2048,
+    "reg_4x4": 2048,
 }
 
 CPU_IMPL = "numpy_cpu"

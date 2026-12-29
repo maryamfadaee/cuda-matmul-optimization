@@ -32,6 +32,8 @@ namespace
         {"naive_uncoalesced", launch_matmul_naive_uncoalesced},
         {"tiled_16", launch_matmul_tiled_16},
         {"tiled_32", launch_matmul_tiled_32},
+        {"reg_2x2", launch_matmul_reg_2x2},
+        {"reg_4x4", launch_matmul_reg_4x4},
     };
 
     struct Options

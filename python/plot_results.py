@@ -29,7 +29,8 @@ CPU_IMPL = "numpy_cpu"
 # Colour follows the implementation, never its position in a particular plot:
 # append each new kernel to IMPL_ORDER so it takes the next colour and the
 # existing ones keep theirs.
-IMPL_ORDER = ["naive", "naive_uncoalesced", CPU_IMPL, "tiled_16", "tiled_32"]
+IMPL_ORDER = ["naive", "naive_uncoalesced", CPU_IMPL, "tiled_16", "tiled_32",
+              "reg_2x2", "reg_4x4"]
 COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600",
           "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 LABELS = {
@@ -38,6 +39,8 @@ LABELS = {
     CPU_IMPL: "NumPy float32 (CPU)",
     "tiled_16": "tiled 16x16 (GPU)",
     "tiled_32": "tiled 32x32 (GPU)",
+    "reg_2x2": "tiled 32x32 + registers 2x2 (GPU)",
+    "reg_4x4": "tiled 64x64 + registers 4x4 (GPU)",
 }
 
 TEXT = "#191919"
