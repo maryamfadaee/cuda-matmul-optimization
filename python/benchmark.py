@@ -230,14 +230,8 @@ def main(argv=None):
             c, times = time_numpy(a, b, args.cpu_warmup, args.cpu_reps)
             median = statistics.median(times)
             # The CPU already holds the data, so its end-to-end time is its compute time.
-            row = make_row(kernel, m, k, n,
-                           float(fields["kernel_ms_median"]),
-                           float(fields["kernel_ms_min"]),
-                           float(fields["end_to_end_ms_median"]),
-                           check_result(a, b, c),
-                           int(fields["warmup"]), int(fields["reps"]),
-                           float(fields["end_to_end_pinned_ms_median"]),
-                           float(fields["pinned_alloc_ms"]))
+            row = make_row(CPU_IMPL, m, k, n, median, min(times), median,
+                           check_result(a, b, c), args.cpu_warmup, args.cpu_reps)
             rows.append(row)
             print_row(row)
 
@@ -263,7 +257,9 @@ def main(argv=None):
                            float(fields["kernel_ms_min"]),
                            float(fields["end_to_end_ms_median"]),
                            check_result(a, b, c),
-                           int(fields["warmup"]), int(fields["reps"]))
+                           int(fields["warmup"]), int(fields["reps"]),
+                           float(fields["end_to_end_pinned_ms_median"]),
+                           float(fields["pinned_alloc_ms"]))
             rows.append(row)
             print_row(row)
 
