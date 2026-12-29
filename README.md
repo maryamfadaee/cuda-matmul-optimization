@@ -62,32 +62,32 @@ and malformed files (`python/test_reference.py`).
 
 ## Results
 
-### Baseline: naive kernels vs NumPy
+## Results
 
-Median times. End-to-end includes uploading A and B and downloading C.
+Median kernel throughput in GFLOP/s (higher is better). NumPy runs on the CPU.
 
-| N | Naive kernel (ms) | Naive (GFLOP/s) | Naive end-to-end (ms) | Uncoalesced (GFLOP/s) | NumPy, CPU (ms) |
+| N | Uncoalesced | Naive | Tiled 16x16 | Tiled 32x32 | NumPy (CPU) |
 |---:|---:|---:|---:|---:|---:|
-| 128 | 0.096 | 43.8 | 0.329 | 10.4 | 0.143 |
-| 256 | 0.699 | 48.0 | 1.640 | 10.8 | 0.390 |
-| 512 | 7.272 | 36.9 | 9.570 | 11.4 | 3.053 |
-| 1024 | 58.394 | 36.8 | 67.463 | 11.3 | 16.125 |
-| 1536 | 202.635 | 35.8 | 222.981 | 10.9 | 53.553 |
-| 2048 | 504.678 | 34.0 | 549.346 | not run (TDR limit) | 132.924 |
+| 128 | 10.4 | 43.7 | 73.3 | 74.2 | 32.7 |
+| 256 | 10.8 | 48.0 | 86.0 | 93.0 | 57.2 |
+| 512 | 11.1 | 36.9 | 100.3 | 105.8 | 84.8 |
+| 1024 | 11.3 | 36.8 | 93.5 | 107.4 | 135.3 |
+| 1536 | 10.9 | 35.8 | 86.3 | 104.4 | 145.9 |
+| 2048 | not run (TDR limit) | 32.9 | 84.6 | 103.2 | 139.4 |
 
 ![Throughput](results/throughput.png)
 
-End to end, the naive kernel does not beat NumPy's optimized BLAS at any tested
-size. At N = 2048 it is roughly 3-4x slower.
+Shared-memory tiling with 32x32 blocks makes the kernel about 3x faster than the
+naive version for N >= 512. Every result passes the float64 error-bound check.
 
-**CPU baseline variability.** NumPy timings varied between three benchmark runs:
-the N = 2048 median ranged from 133 to 179 ms, and the 1000x777x513 median from
-7.9 to 24.3 ms. The cause was not isolated, so treat CPU/GPU ratios as
+End to end, including uploading A and B and downloading C, the GPU does not beat
+NumPy's optimized BLAS at any tested size. At N = 2048 the best kernel takes
+206 ms end to end, against 123 ms for NumPy.
+
+**CPU baseline variability.** NumPy timings vary between benchmark runs: across
+five runs the N = 2048 median ranged from 123 to 179 ms, and the N = 1024 median
+from 16 to 28 ms. The cause was not isolated, so treat CPU/GPU ratios as
 approximate. The table shows the last run.
-
-Raw data: [results/benchmark.csv](results/benchmark.csv), with the hardware,
-software versions and timing method in
-[results/benchmark_meta.json](results/benchmark_meta.json).
 
 ## Repository layout
 

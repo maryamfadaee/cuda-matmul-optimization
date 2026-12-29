@@ -1,7 +1,7 @@
 {
-  "created_utc": "2026-12-23T16:52:57+00:00",
+  "created_utc": "2026-12-29T19:36:31+00:00",
   "git": {
-    "commit": "49eee3d",
+    "commit": "4bfd375",
     "dirty": false
   },
   "gpu": "GeForce 940MX (compute capability 5.0)",
@@ -28,7 +28,9 @@
   },
   "kernel_max_dim": {
     "naive": 2048,
-    "naive_uncoalesced": 1536
+    "naive_uncoalesced": 1536,
+    "tiled_16": 2048,
+    "tiled_32": 2048
   },
   "validation": "float64 reference; pass if |err| <= gamma(K+1) * (|A| @ |B|) everywhere"
 }
