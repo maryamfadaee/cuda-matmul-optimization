@@ -43,6 +43,10 @@ LABELS = {
     "reg_4x4": "tiled 64x64 + registers 4x4 (GPU)",
 }
 
+# The time plot shows the baseline, the best kernel and the CPU; more lines
+# would be unreadable. All kernels are in the throughput plot and the CSV.
+TIME_IMPLS = ["naive", "reg_4x4", CPU_IMPL]
+
 TEXT = "#191919"
 TEXT_2 = "#666666"
 GRID = "#e6e6e6"
@@ -137,7 +141,9 @@ def plot_throughput(series, note, out_path):
 
 
 def plot_time(series, note, out_path):
-    """GPU kernel-only (solid) and end-to-end (dashed) time against the CPU time."""
+    """GPU kernel-only and end-to-end time (pageable, pinned) against the CPU time."""
+    series = {impl: points for impl,
+              points in series.items() if impl in TIME_IMPLS}
     fig, ax = plt.subplots(figsize=(10, 6))
     sizes = sorted({n for points in series.values() for n, _ in points})
     handles = []
@@ -151,10 +157,15 @@ def plot_time(series, note, out_path):
         if impl != CPU_IMPL:
             e2e = [float(row["e2e_ms_median"]) for _, row in series[impl]]
             ax.plot(xs, e2e, color=color, linewidth=2, linestyle="--")
+            pinned = [float(row["e2e_pinned_ms_median"])
+                      for _, row in series[impl]]
+            ax.plot(xs, pinned, color=color, linewidth=2, linestyle=":")
     handles += [
         Line2D([], [], color=TEXT_2, linewidth=2, label="GPU: kernel only"),
         Line2D([], [], color=TEXT_2, linewidth=2, linestyle="--",
-               label="GPU: end-to-end (copies + kernel)"),
+               label="GPU: end-to-end, pageable memory"),
+        Line2D([], [], color=TEXT_2, linewidth=2, linestyle=":",
+               label="GPU: end-to-end, pinned memory"),
     ]
     style_axes(ax, sizes)
     ax.set_ylabel("Time, ms, median (log scale, lower is better)",

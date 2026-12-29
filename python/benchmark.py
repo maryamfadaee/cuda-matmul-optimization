@@ -54,7 +54,8 @@ RUN_TIMEOUT_S = 300
 
 CSV_FIELDS = [
     "impl", "m", "k", "n",
-    "time_ms_median", "time_ms_min", "e2e_ms_median",
+    "time_ms_median", "time_ms_min",
+    "e2e_ms_median", "e2e_pinned_ms_median", "pinned_alloc_ms",
     "gflops", "gflops_e2e",
     "passed", "max_ratio",
     "warmup", "reps",
@@ -118,12 +119,19 @@ def time_numpy(a, b, warmup, reps):
     return c, times_ms
 
 
-def make_row(impl, m, k, n, median_ms, min_ms, e2e_ms, result, warmup, reps):
+def make_row(impl, m, k, n, median_ms, min_ms, e2e_ms, result, warmup, reps,
+             e2e_pinned_ms=None, pinned_alloc_ms=None):
+    """One CSV row. The pinned-memory columns stay empty for the CPU."""
+    def optional(ms):
+        return "" if ms is None else f"{ms:.4f}"
+
     return {
         "impl": impl, "m": m, "k": k, "n": n,
         "time_ms_median": f"{median_ms:.4f}",
         "time_ms_min": f"{min_ms:.4f}",
         "e2e_ms_median": f"{e2e_ms:.4f}",
+        "e2e_pinned_ms_median": optional(e2e_pinned_ms),
+        "pinned_alloc_ms": optional(pinned_alloc_ms),
         "gflops": f"{gflops(m, k, n, median_ms):.3f}",
         "gflops_e2e": f"{gflops(m, k, n, e2e_ms):.3f}",
         "passed": result.passed,
@@ -134,9 +142,11 @@ def make_row(impl, m, k, n, median_ms, min_ms, e2e_ms, result, warmup, reps):
 
 def print_row(row):
     status = "PASS" if row["passed"] else "FAIL"
+    pinned = row["e2e_pinned_ms_median"] or "-"
     print(f"  {row['impl']:<18} median {float(row['time_ms_median']):>10.3f} ms"
           f"  {float(row['gflops']):>8.2f} GFLOP/s"
           f"  e2e {float(row['e2e_ms_median']):>10.3f} ms"
+          f"  pinned {pinned:>9}"
           f"  {status} (max ratio {row['max_ratio']})", flush=True)
 
 
@@ -220,8 +230,14 @@ def main(argv=None):
             c, times = time_numpy(a, b, args.cpu_warmup, args.cpu_reps)
             median = statistics.median(times)
             # The CPU already holds the data, so its end-to-end time is its compute time.
-            row = make_row(CPU_IMPL, m, k, n, median, min(times), median,
-                           check_result(a, b, c), args.cpu_warmup, args.cpu_reps)
+            row = make_row(kernel, m, k, n,
+                           float(fields["kernel_ms_median"]),
+                           float(fields["kernel_ms_min"]),
+                           float(fields["end_to_end_ms_median"]),
+                           check_result(a, b, c),
+                           int(fields["warmup"]), int(fields["reps"]),
+                           float(fields["end_to_end_pinned_ms_median"]),
+                           float(fields["pinned_alloc_ms"]))
             rows.append(row)
             print_row(row)
 
@@ -275,9 +291,12 @@ def main(argv=None):
             "time": "median and min of CUDA-event kernel times",
             "e2e": "median host-clock time of H2D A,B + kernel + D2H C (pageable memory)",
         },
-        "cpu_timing": {
-            "warmup": args.cpu_warmup, "reps": args.cpu_reps,
-            "time": "median and min of perf_counter around a @ b (float32, default BLAS threads)",
+        "gpu_timing": {
+            "warmup": args.warmup, "reps": args.reps,
+            "time": "median and min of CUDA-event kernel times",
+            "e2e": "median host-clock time of H2D A,B + kernel + D2H C (pageable memory)",
+            "e2e_pinned": "same as e2e, but with host buffers from cudaMallocHost",
+            "pinned_alloc": "one-time cost of cudaMallocHost for A, B and C; not part of e2e",
         },
         "kernel_max_dim": {k: KERNEL_MAX_DIM[k] for k in args.kernels},
         "validation": "float64 reference; pass if |err| <= gamma(K+1) * (|A| @ |B|) everywhere",

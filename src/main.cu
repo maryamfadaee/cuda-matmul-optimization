@@ -8,6 +8,7 @@
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <string>
 #include <vector>
@@ -120,6 +121,33 @@ namespace
         return *std::min_element(values.begin(), values.end());
     }
 
+    // Host-clock time of upload A and B + kernel + download C, repeated `reps` times.
+    // The host pointers decide what is measured: pageable or pinned memory.
+    std::vector<double> time_end_to_end(const KernelEntry &kernel,
+                                        const float *h_A, const float *h_B, float *h_C,
+                                        float *d_A, float *d_B, float *d_C,
+                                        int M, int N, int K, int reps)
+    {
+        const size_t bytes_a = static_cast<size_t>(M) * K * sizeof(float);
+        const size_t bytes_b = static_cast<size_t>(K) * N * sizeof(float);
+        const size_t bytes_c = static_cast<size_t>(M) * N * sizeof(float);
+
+        std::vector<double> times_ms;
+        for (int i = 0; i < reps; ++i)
+        {
+            const auto t0 = std::chrono::steady_clock::now();
+            CUDA_CHECK(cudaMemcpy(d_A, h_A, bytes_a, cudaMemcpyHostToDevice));
+            CUDA_CHECK(cudaMemcpy(d_B, h_B, bytes_b, cudaMemcpyHostToDevice));
+            kernel.launch(d_A, d_B, d_C, M, N, K);
+            CUDA_CHECK_LAUNCH();
+            // Blocking copy: returns only after the kernel has finished.
+            CUDA_CHECK(cudaMemcpy(h_C, d_C, bytes_c, cudaMemcpyDeviceToHost));
+            const auto t1 = std::chrono::steady_clock::now();
+            times_ms.push_back(std::chrono::duration<double, std::milli>(t1 - t0).count());
+        }
+        return times_ms;
+    }
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -223,19 +251,40 @@ int main(int argc, char **argv)
         kernel_ms.push_back(ms);
     }
 
-    // ---- End-to-end time: host clock around upload + kernel + download ------
-    std::vector<double> e2e_ms;
-    for (int i = 0; i < opt.reps; ++i)
+    // ---- End-to-end time: pageable host memory (std::vector) ----------------
+    const std::vector<double> e2e_ms =
+        time_end_to_end(*kernel, A.data.data(), B.data.data(), C.data.data(),
+                        d_A, d_B, d_C, M, N, K, opt.reps);
+
+    // ---- End-to-end time: pinned host memory --------------------------------
+    // Pinning is slow and is paid once per buffer, so it is timed on its own.
+    float *p_A = nullptr;
+    float *p_B = nullptr;
+    float *p_C = nullptr;
+    const auto alloc_t0 = std::chrono::steady_clock::now();
+    CUDA_CHECK(cudaMallocHost(&p_A, bytes_a));
+    CUDA_CHECK(cudaMallocHost(&p_B, bytes_b));
+    CUDA_CHECK(cudaMallocHost(&p_C, bytes_c));
+    const auto alloc_t1 = std::chrono::steady_clock::now();
+    const double pinned_alloc_ms =
+        std::chrono::duration<double, std::milli>(alloc_t1 - alloc_t0).count();
+
+    std::memcpy(p_A, A.data.data(), bytes_a);
+    std::memcpy(p_B, B.data.data(), bytes_b);
+    std::memset(p_C, 0xFF, bytes_c); // NaN: a missing download cannot go unnoticed
+
+    const std::vector<double> e2e_pinned_ms =
+        time_end_to_end(*kernel, p_A, p_B, p_C, d_A, d_B, d_C, M, N, K, opt.reps);
+
+    // Only the pageable result is saved and validated, so both must be identical.
+    const bool same_result = std::memcmp(p_C, C.data.data(), bytes_c) == 0;
+    CUDA_CHECK(cudaFreeHost(p_A));
+    CUDA_CHECK(cudaFreeHost(p_B));
+    CUDA_CHECK(cudaFreeHost(p_C));
+    if (!same_result)
     {
-        const auto t0 = std::chrono::steady_clock::now();
-        CUDA_CHECK(cudaMemcpy(d_A, A.data.data(), bytes_a, cudaMemcpyHostToDevice));
-        CUDA_CHECK(cudaMemcpy(d_B, B.data.data(), bytes_b, cudaMemcpyHostToDevice));
-        kernel->launch(d_A, d_B, d_C, M, N, K);
-        CUDA_CHECK_LAUNCH();
-        // Blocking copy: returns only after the kernel has finished.
-        CUDA_CHECK(cudaMemcpy(C.data.data(), d_C, bytes_c, cudaMemcpyDeviceToHost));
-        const auto t1 = std::chrono::steady_clock::now();
-        e2e_ms.push_back(std::chrono::duration<double, std::milli>(t1 - t0).count());
+        std::fprintf(stderr, "ERROR: pinned and pageable runs produced different results\n");
+        return 1;
     }
 
     CUDA_CHECK(cudaEventDestroy(start));
@@ -260,6 +309,7 @@ int main(int argc, char **argv)
     const double k_median = median(kernel_ms);
     const double k_min = min_of(kernel_ms);
     const double e2e_median = median(e2e_ms);
+    const double e2e_pinned_median = median(e2e_pinned_ms);
     const double gflops = 2.0 * M * N * K / (k_median * 1.0e6); // ms -> GFLOP/s
 
     std::printf("Device      : %s (compute capability %d.%d)\n", prop.name, prop.major, prop.minor);
@@ -267,12 +317,16 @@ int main(int argc, char **argv)
     std::printf("Matrices    : A %dx%d, B %dx%d, C %dx%d\n", M, K, K, N, M, N);
     std::printf("Runs        : %d warm-up, %d timed\n", opt.warmup, opt.reps);
     std::printf("Kernel time : median %.3f ms, min %.3f ms\n", k_median, k_min);
-    std::printf("End-to-end  : median %.3f ms (upload A, B + kernel + download C)\n", e2e_median);
+    std::printf("End-to-end  : median %.3f ms pageable, %.3f ms pinned "
+                "(upload A, B + kernel + download C)\n",
+                e2e_median, e2e_pinned_median);
+    std::printf("Pinned alloc: %.3f ms (once, for A, B and C)\n", pinned_alloc_ms);
     std::printf("Throughput  : %.2f GFLOP/s (median kernel time)\n", gflops);
     std::printf("Output      : %s\n", out_path.c_str());
     std::printf("RESULT kernel=%s m=%d n=%d k=%d warmup=%d reps=%d "
-                "kernel_ms_median=%.4f kernel_ms_min=%.4f end_to_end_ms_median=%.4f gflops=%.3f\n",
+                "kernel_ms_median=%.4f kernel_ms_min=%.4f end_to_end_ms_median=%.4f "
+                "end_to_end_pinned_ms_median=%.4f pinned_alloc_ms=%.4f gflops=%.3f\n",
                 kernel->name, M, N, K, opt.warmup, opt.reps,
-                k_median, k_min, e2e_median, gflops);
+                k_median, k_min, e2e_median, e2e_pinned_median, pinned_alloc_ms, gflops);
     return 0;
 }
