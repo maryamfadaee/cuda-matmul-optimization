@@ -66,38 +66,45 @@ Median kernel throughput in GFLOP/s (higher is better). NumPy runs on the CPU.
 
 | N | Uncoalesced | Naive | Tiled 16x16 | Tiled 32x32 | + Registers 2x2 | + Registers 4x4 | NumPy (CPU) |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 128 | 10.4 | 43.8 | 72.8 | 74.4 | 139.8 | 168.4 | 14.6 |
-| 256 | 10.8 | 48.0 | 86.1 | 93.0 | 196.3 | 321.4 | 80.1 |
-| 512 | 11.4 | 36.9 | 100.5 | 105.7 | 236.4 | 395.9 | 115.5 |
-| 1024 | 11.3 | 36.8 | 93.3 | 107.2 | 196.5 | 360.7 | 105.6 |
-| 1536 | 10.9 | 35.8 | 86.2 | 103.1 | 193.2 | 366.1 | 88.4 |
-| 2048 | not run (TDR limit) | 33.4 | 88.2 | 104.8 | 179.6 | 349.8 | 100.8 |
+| 128 | 10.4 | 43.7 | 73.3 | 74.6 | 141.2 | 171.9 | 34.4 |
+| 256 | 10.8 | 48.0 | 92.7 | 100.3 | 211.0 | 346.3 | 95.2 |
+| 512 | 11.4 | 38.5 | 100.5 | 105.8 | 235.9 | 390.5 | 114.6 |
+| 1024 | 11.3 | 36.8 | 93.4 | 107.5 | 195.4 | 357.4 | 127.5 |
+| 1536 | 10.7 | 35.8 | 84.8 | 96.9 | 192.8 | 364.7 | 143.0 |
+| 2048 | not run (TDR limit) | 33.3 | 87.7 | 100.8 | 179.1 | 356.3 | 85.7 |
 
 ![Throughput](results/throughput.png)
 
 - **Shared-memory tiling** makes the kernel about 3x faster than the naive version
   for N >= 512.
 - **Register tiling** (each thread computes 4x4 elements of C) raises that to about
-  10x, or 37-42% of the GPU's theoretical FP32 peak.
+  10x, or 37-41% of the GPU's theoretical FP32 peak.
 - Every result passes the float64 error-bound check.
 
 ### End to end against NumPy
 
-GPU times include uploading A and B and downloading C. NumPy timings are noisy on
-this laptop and the cause was not isolated, so the last column gives the range of
-medians over six benchmark runs.
+GPU times are for the best kernel (registers 4x4) and include uploading A and B and
+downloading C. NumPy timings are noisy on this laptop and the cause was not
+isolated, so the last column gives the range of medians over seven benchmark runs.
 
-| N | Best GPU kernel (ms) | NumPy, this run (ms) | NumPy, six runs (ms) |
-|---:|---:|---:|---:|
-| 128 | 0.26 | 0.29 | 0.13-0.29 |
-| 256 | 0.78 | 0.42 | 0.39-0.61 |
-| 512 | 3.03 | 2.32 | 2.3-6.5 |
-| 1024 | 15.8 | 20.3 | 15.9-28.0 |
-| 1536 | 41.2 | 82.0 | 49.7-82.0 |
-| 2048 | 86.0 | 170.4 | 123-179 |
+| N | GPU, pageable (ms) | GPU, pinned (ms) | NumPy, this run (ms) | NumPy, seven runs (ms) |
+|---:|---:|---:|---:|---:|
+| 128 | 0.26 | 0.26 | 0.12 | 0.12-0.29 |
+| 256 | 0.74 | 0.67 | 0.35 | 0.35-0.61 |
+| 512 | 3.03 | 2.77 | 2.34 | 2.3-6.5 |
+| 1024 | 14.8 | 13.6 | 16.8 | 15.9-28.0 |
+| 1536 | 39.7 | 36.6 | 50.7 | 49.7-82.0 |
+| 2048 | 82.8 | 77.2 | 200.6 | 123-201 |
 
-The GPU is faster than every NumPy run at N = 1536 and 2048. At N = 1024 the
-advantage is within the noise, and for small matrices the transfers dominate.
+![Time](results/time.png)
+
+With pinned buffers the GPU is faster than every NumPy run for N >= 1024. For small
+matrices the transfers dominate and the CPU usually wins.
+
+**Pinned memory** cuts end-to-end time by about 7-10% for N >= 256. Allocating the
+pinned buffers is not included above: at N = 2048 it costs about 16 ms once, against
+a saving of about 6 ms per multiplication, so it only pays off when buffers are
+reused.
 
 ## Repository layout
 

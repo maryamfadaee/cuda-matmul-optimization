@@ -1,7 +1,7 @@
 {
-  "created_utc": "2026-12-29T20:43:43+00:00",
+  "created_utc": "2026-12-29T21:37:16+00:00",
   "git": {
-    "commit": "83bea18",
+    "commit": "0b03e37",
     "dirty": true
   },
   "gpu": "GeForce 940MX (compute capability 5.0)",
@@ -19,12 +19,9 @@
     "warmup": 3,
     "reps": 10,
     "time": "median and min of CUDA-event kernel times",
-    "e2e": "median host-clock time of H2D A,B + kernel + D2H C (pageable memory)"
-  },
-  "cpu_timing": {
-    "warmup": 5,
-    "reps": 20,
-    "time": "median and min of perf_counter around a @ b (float32, default BLAS threads)"
+    "e2e": "median host-clock time of H2D A,B + kernel + D2H C (pageable memory)",
+    "e2e_pinned": "same as e2e, but with host buffers from cudaMallocHost",
+    "pinned_alloc": "one-time cost of cudaMallocHost for A, B and C; not part of e2e"
   },
   "kernel_max_dim": {
     "naive": 2048,
