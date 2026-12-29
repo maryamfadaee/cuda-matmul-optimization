@@ -7,6 +7,9 @@ Usage (from the project root):
     python python/plot_results.py
 """
 
+from matplotlib.ticker import FuncFormatter, LogLocator, NullLocator
+from matplotlib.lines import Line2D
+import matplotlib.pyplot as plt
 import argparse
 import csv
 import json
@@ -17,9 +20,6 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")  # render to files, no window
-import matplotlib.pyplot as plt
-from matplotlib.lines import Line2D
-from matplotlib.ticker import FuncFormatter, LogLocator, NullLocator
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 RESULTS_DIR = PROJECT_ROOT / "results"
@@ -29,13 +29,15 @@ CPU_IMPL = "numpy_cpu"
 # Colour follows the implementation, never its position in a particular plot:
 # append each new kernel to IMPL_ORDER so it takes the next colour and the
 # existing ones keep theirs.
-IMPL_ORDER = ["naive", "naive_uncoalesced", CPU_IMPL]
+IMPL_ORDER = ["naive", "naive_uncoalesced", CPU_IMPL, "tiled_16", "tiled_32"]
 COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600",
           "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 LABELS = {
     "naive": "naive (GPU)",
     "naive_uncoalesced": "naive, uncoalesced (GPU)",
     CPU_IMPL: "NumPy float32 (CPU)",
+    "tiled_16": "tiled 16x16 (GPU)",
+    "tiled_32": "tiled 32x32 (GPU)",
 }
 
 TEXT = "#191919"
@@ -57,7 +59,8 @@ def load_series(csv_path):
                 continue
             series[row["impl"]].append((n, row))
     if skipped:
-        print(f"warning: {skipped} failed run(s) left out of the plots", file=sys.stderr)
+        print(
+            f"warning: {skipped} failed run(s) left out of the plots", file=sys.stderr)
     return {impl: sorted(points, key=lambda p: p[0]) for impl, points in series.items()}
 
 
@@ -103,10 +106,13 @@ def style_axes(ax, sizes):
 
 
 def finish(fig, ax, title, note, out_path, legend_handles=None):
-    ax.set_title(title, loc="left", fontsize=15, color=TEXT, weight="bold", pad=14)
-    ax.legend(handles=legend_handles, frameon=False, fontsize=10, labelcolor=TEXT)
+    ax.set_title(title, loc="left", fontsize=15,
+                 color=TEXT, weight="bold", pad=14)
+    ax.legend(handles=legend_handles, frameon=False,
+              fontsize=10, labelcolor=TEXT)
     if note:
-        fig.text(0.01, 0.005, note, fontsize=9, color=TEXT_2, ha="left", va="bottom")
+        fig.text(0.01, 0.005, note, fontsize=9,
+                 color=TEXT_2, ha="left", va="bottom")
     fig.tight_layout(rect=(0, 0.03, 1, 1))
     fig.savefig(out_path, dpi=120, facecolor="white")
     plt.close(fig)
@@ -137,7 +143,8 @@ def plot_time(series, note, out_path):
         color, label = color_of(impl, series), LABELS.get(impl, impl)
         kernel = [float(row["time_ms_median"]) for _, row in series[impl]]
         ax.plot(xs, kernel, color=color, linewidth=2, marker="o", markersize=8)
-        handles.append(Line2D([], [], color=color, linewidth=2, marker="o", label=label))
+        handles.append(Line2D([], [], color=color,
+                       linewidth=2, marker="o", label=label))
         if impl != CPU_IMPL:
             e2e = [float(row["e2e_ms_median"]) for _, row in series[impl]]
             ax.plot(xs, e2e, color=color, linewidth=2, linestyle="--")
@@ -147,8 +154,10 @@ def plot_time(series, note, out_path):
                label="GPU: end-to-end (copies + kernel)"),
     ]
     style_axes(ax, sizes)
-    ax.set_ylabel("Time, ms, median (log scale, lower is better)", color=TEXT_2, fontsize=11)
-    finish(fig, ax, "Time per multiplication: GPU vs CPU", note, out_path, handles)
+    ax.set_ylabel("Time, ms, median (log scale, lower is better)",
+                  color=TEXT_2, fontsize=11)
+    finish(fig, ax, "Time per multiplication: GPU vs CPU",
+           note, out_path, handles)
 
 
 def main(argv=None):
@@ -159,7 +168,8 @@ def main(argv=None):
 
     csv_path = args.results_dir / "benchmark.csv"
     if not csv_path.exists():
-        print(f"ERROR: {csv_path} not found; run python/benchmark.py first", file=sys.stderr)
+        print(
+            f"ERROR: {csv_path} not found; run python/benchmark.py first", file=sys.stderr)
         return 2
     series = load_series(csv_path)
     if not series:

@@ -49,7 +49,7 @@ nvcc %NVCC_FLAGS% tools\env_test.cu -o build\env_test.exe
 if errorlevel 1 goto :fail
 
 echo [build] matmul
-nvcc %NVCC_FLAGS% src\main.cu src\kernels\naive.cu -o build\matmul.exe
+nvcc %NVCC_FLAGS% src\main.cu src\kernels\naive.cu src\kernels\tiled.cu -o build\matmul.exe
 if errorlevel 1 goto :fail
 
 rem ---- Done ----------------------------------------------------------------

@@ -43,6 +43,8 @@ DEFAULT_SHAPES = [(s, s, s) for s in (
 KERNEL_MAX_DIM = {
     "naive": 2048,
     "naive_uncoalesced": 1536,
+    "tiled_16": 2048,
+    "tiled_32": 2048,
 }
 
 CPU_IMPL = "numpy_cpu"

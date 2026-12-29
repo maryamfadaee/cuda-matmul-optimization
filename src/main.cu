@@ -30,6 +30,8 @@ namespace
     const KernelEntry kKernels[] = {
         {"naive", launch_matmul_naive},
         {"naive_uncoalesced", launch_matmul_naive_uncoalesced},
+        {"tiled_16", launch_matmul_tiled_16},
+        {"tiled_32", launch_matmul_tiled_32},
     };
 
     struct Options
