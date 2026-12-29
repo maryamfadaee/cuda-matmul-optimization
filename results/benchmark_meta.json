@@ -1,8 +1,8 @@
 {
-  "created_utc": "2026-12-29T19:36:31+00:00",
+  "created_utc": "2026-12-29T20:43:43+00:00",
   "git": {
-    "commit": "4bfd375",
-    "dirty": false
+    "commit": "83bea18",
+    "dirty": true
   },
   "gpu": "GeForce 940MX (compute capability 5.0)",
   "cpu": "Intel(R) Core(TM) i5-7200U CPU @ 2.50GHz",
@@ -30,7 +30,9 @@
     "naive": 2048,
     "naive_uncoalesced": 1536,
     "tiled_16": 2048,
-    "tiled_32": 2048
+    "tiled_32": 2048,
+    "reg_2x2": 2048,
+    "reg_4x4": 2048
   },
   "validation": "float64 reference; pass if |err| <= gamma(K+1) * (|A| @ |B|) everywhere"
 }

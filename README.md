@@ -62,32 +62,42 @@ and malformed files (`python/test_reference.py`).
 
 ## Results
 
-## Results
-
 Median kernel throughput in GFLOP/s (higher is better). NumPy runs on the CPU.
 
-| N | Uncoalesced | Naive | Tiled 16x16 | Tiled 32x32 | NumPy (CPU) |
-|---:|---:|---:|---:|---:|---:|
-| 128 | 10.4 | 43.7 | 73.3 | 74.2 | 32.7 |
-| 256 | 10.8 | 48.0 | 86.0 | 93.0 | 57.2 |
-| 512 | 11.1 | 36.9 | 100.3 | 105.8 | 84.8 |
-| 1024 | 11.3 | 36.8 | 93.5 | 107.4 | 135.3 |
-| 1536 | 10.9 | 35.8 | 86.3 | 104.4 | 145.9 |
-| 2048 | not run (TDR limit) | 32.9 | 84.6 | 103.2 | 139.4 |
+| N | Uncoalesced | Naive | Tiled 16x16 | Tiled 32x32 | + Registers 2x2 | + Registers 4x4 | NumPy (CPU) |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 128 | 10.4 | 43.8 | 72.8 | 74.4 | 139.8 | 168.4 | 14.6 |
+| 256 | 10.8 | 48.0 | 86.1 | 93.0 | 196.3 | 321.4 | 80.1 |
+| 512 | 11.4 | 36.9 | 100.5 | 105.7 | 236.4 | 395.9 | 115.5 |
+| 1024 | 11.3 | 36.8 | 93.3 | 107.2 | 196.5 | 360.7 | 105.6 |
+| 1536 | 10.9 | 35.8 | 86.2 | 103.1 | 193.2 | 366.1 | 88.4 |
+| 2048 | not run (TDR limit) | 33.4 | 88.2 | 104.8 | 179.6 | 349.8 | 100.8 |
 
 ![Throughput](results/throughput.png)
 
-Shared-memory tiling with 32x32 blocks makes the kernel about 3x faster than the
-naive version for N >= 512. Every result passes the float64 error-bound check.
+- **Shared-memory tiling** makes the kernel about 3x faster than the naive version
+  for N >= 512.
+- **Register tiling** (each thread computes 4x4 elements of C) raises that to about
+  10x, or 37-42% of the GPU's theoretical FP32 peak.
+- Every result passes the float64 error-bound check.
 
-End to end, including uploading A and B and downloading C, the GPU does not beat
-NumPy's optimized BLAS at any tested size. At N = 2048 the best kernel takes
-206 ms end to end, against 123 ms for NumPy.
+### End to end against NumPy
 
-**CPU baseline variability.** NumPy timings vary between benchmark runs: across
-five runs the N = 2048 median ranged from 123 to 179 ms, and the N = 1024 median
-from 16 to 28 ms. The cause was not isolated, so treat CPU/GPU ratios as
-approximate. The table shows the last run.
+GPU times include uploading A and B and downloading C. NumPy timings are noisy on
+this laptop and the cause was not isolated, so the last column gives the range of
+medians over six benchmark runs.
+
+| N | Best GPU kernel (ms) | NumPy, this run (ms) | NumPy, six runs (ms) |
+|---:|---:|---:|---:|
+| 128 | 0.26 | 0.29 | 0.13-0.29 |
+| 256 | 0.78 | 0.42 | 0.39-0.61 |
+| 512 | 3.03 | 2.32 | 2.3-6.5 |
+| 1024 | 15.8 | 20.3 | 15.9-28.0 |
+| 1536 | 41.2 | 82.0 | 49.7-82.0 |
+| 2048 | 86.0 | 170.4 | 123-179 |
+
+The GPU is faster than every NumPy run at N = 1536 and 2048. At N = 1024 the
+advantage is within the noise, and for small matrices the transfers dominate.
 
 ## Repository layout
 
