@@ -48,6 +48,10 @@ echo [build] env_test
 nvcc %NVCC_FLAGS% tools\env_test.cu -o build\env_test.exe
 if errorlevel 1 goto :fail
 
+echo [build] peak_test
+nvcc %NVCC_FLAGS% tools\peak_test.cu -o build\peak_test.exe
+if errorlevel 1 goto :fail
+
 echo [build] matmul
 nvcc %NVCC_FLAGS% src\main.cu src\kernels\naive.cu src\kernels\tiled.cu src\kernels\regtiled.cu -o build\matmul.exe
 if errorlevel 1 goto :fail

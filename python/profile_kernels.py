@@ -31,7 +31,7 @@ METRICS = [
     # Global memory: L1/texture cache -> L2 -> DRAM
     "gld_transactions_per_request", "global_hit_rate",
     "l2_tex_read_transactions", "l2_tex_read_hit_rate",
-    "dram_read_bytes", "dram_utilization",
+    "dram_read_bytes", "dram_write_bytes", "dram_utilization",
     # How busy the execution units are (0 = idle, 10 = saturated)
     "ldst_fu_utilization", "tex_fu_utilization", "single_precision_fu_utilization",
     "shared_utilization", "issue_slot_utilization",
@@ -104,9 +104,10 @@ def profile(data_dir, kernel, log_path):
 def add_derived(values, n):
     """Add ratios for an N x N x N multiplication (N^3 multiply-adds, 2 FLOP each)."""
     fma = n ** 3
-    if values.get("dram_read_bytes"):
-        values["flop_per_dram_byte"] = round(
-            2 * fma / values["dram_read_bytes"], 3)
+    if "dram_read_bytes" in values and "dram_write_bytes" in values:
+        dram_bytes = values["dram_read_bytes"] + values["dram_write_bytes"]
+        if dram_bytes:
+            values["flop_per_dram_byte"] = round(2 * fma / dram_bytes, 3)
     if "inst_executed_shared_loads" in values:
         # The counter counts warp instructions; each one serves up to 32 threads.
         values["shared_loads_per_fma"] = round(

@@ -112,6 +112,12 @@ Hardware counters explain the speedups: the uncoalesced kernel makes 4.25x more 
 transactions than the naive one, shared memory is the main limit of the 32x32 tiled
 kernel, and register tiling relieves it. See [docs/profiling.md](docs/profiling.md).
 
+The roofline plot compares each kernel with the measured limits of the GPU. The best
+kernel reaches 84% of what DRAM bandwidth allows at N = 512. See
+[docs/roofline.md](docs/roofline.md).
+
+![Roofline](results/roofline.png)
+
 ## Repository layout
 
 ```
