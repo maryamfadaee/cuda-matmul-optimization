@@ -23,7 +23,9 @@ from benchmark import KERNEL_MAX_DIM, MATMUL_EXE, PROJECT_ROOT, RESULTS_DIR, ens
 
 LOG_DIR = PROJECT_ROOT / "build" / "profile"
 RUN_TIMEOUT_S = 300
-DEFAULT_SIZES = [256, 512, 1024]
+# 256 fits in the 1 MB L2 cache, 512 does not. Larger sizes are left out: profiling
+# the naive kernel at 1024 failed with cudaErrorUnknown on the 940MX.
+DEFAULT_SIZES = [256, 512]
 
 METRICS = [
     # Global memory: L1/texture cache -> L2 -> DRAM
@@ -125,7 +127,7 @@ def main(argv=None):
             f"ERROR: {MATMUL_EXE} not found; run scripts\\build.bat first", file=sys.stderr)
         return 2
 
-    rows = []
+    rows, errors = [], 0
     for n in args.sizes:
         print(f"\n== {n}x{n}x{n} ==", flush=True)
         data_dir, _, _ = ensure_inputs(n, n, n, seed=0)
@@ -137,9 +139,13 @@ def main(argv=None):
             try:
                 values = profile(data_dir, kernel, LOG_DIR /
                                  f"{kernel}_{n}.txt")
-            except (OSError, RuntimeError, subprocess.TimeoutExpired) as e:
+            except OSError as e:  # no permission or nvprof not found: no run can work
                 print(f"ERROR: {e}", file=sys.stderr)
-                return 2  # results/profile.csv is left untouched
+                return 2
+            except (RuntimeError, subprocess.TimeoutExpired) as e:
+                print(f"  {kernel:<18} ERROR: {e}", file=sys.stderr)
+                errors += 1
+                continue
             add_derived(values, n)
             rows.append({"kernel": kernel, "n": n, **values})
             print(f"  {kernel:<18} L2 hit {values.get('l2_tex_read_hit_rate', '-'):>6} %"
@@ -156,8 +162,9 @@ def main(argv=None):
             f, fieldnames=["kernel", "n", *DERIVED, *METRICS, *EVENTS])
         writer.writeheader()
         writer.writerows(rows)
-    print(f"\nWrote {csv_path} ({len(rows)} runs); raw logs in {LOG_DIR}")
-    return 0
+    print(
+        f"\nWrote {csv_path} ({len(rows)} runs, {errors} errors); raw logs in {LOG_DIR}")
+    return 2 if errors else 0
 
 
 if __name__ == "__main__":

@@ -106,6 +106,12 @@ pinned buffers is not included above: at N = 2048 it costs about 16 ms once, aga
 a saving of about 6 ms per multiplication, so it only pays off when buffers are
 reused.
 
+### Why
+
+Hardware counters explain the speedups: the uncoalesced kernel makes 4.25x more L2
+transactions than the naive one, shared memory is the main limit of the 32x32 tiled
+kernel, and register tiling relieves it. See [docs/profiling.md](docs/profiling.md).
+
 ## Repository layout
 
 ```

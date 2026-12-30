@@ -14,7 +14,8 @@ namespace
     // elements of C, so a 16 x 16 block covers a (16R) x (16R) tile of C.
     //
     // For each k a thread reads R values of A and R values of B from shared memory
-    // and does R * R multiply-adds: 2 / R shared loads per multiply-add instead of 2.
+    // and does R * R multiply-adds, so each value read is used R times. nvcc merges
+    // four reads of A into one 128-bit load: 1.25 / R shared loads per multiply-add.
     //
     // The elements of one thread are kP apart (rows ty + i*kP, columns tx + j*kP),
     // not adjacent. Neighbouring threads therefore touch neighbouring elements,
