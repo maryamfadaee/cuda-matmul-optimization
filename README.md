@@ -1,68 +1,42 @@
 # CUDA Matrix Multiplication Optimization
 
-Implementing, validating, benchmarking and optimizing single-precision matrix
-multiplication (`C = A × B`) in CUDA C++, step by step, on a deliberately
-modest GPU: an NVIDIA GeForce 940MX laptop GPU (Maxwell, compute capability 5.0).
+Single-precision matrix multiplication (`C = A × B`) in CUDA C++, optimized step by
+step on a deliberately modest GPU: an NVIDIA GeForce 940MX laptop GPU (Maxwell,
+compute capability 5.0).
 
-The goal is not only fast code, but understanding *why* each version performs
-the way it does: memory access patterns, data reuse, parallel execution, and the
-limits imposed by the hardware. Every optimization is measured, validated
-against a reference, and documented, including the ones that do not help.
+**Result:** about 10x faster than a naive CUDA kernel for N >= 512, reaching 84% of
+what the GPU's memory bandwidth allows at N = 512. Every step is measured, validated
+against a float64 reference and explained with hardware counters.
 
-> **Status:** work in progress. The naive kernels are implemented, validated and
-> benchmarked against NumPy. Shared-memory tiling is next.
+![Roofline](results/roofline.png)
+
+| Step | What changes | GFLOP/s at N = 512 |
+|---|---|---:|
+| Naive, uncoalesced | one thread per element, threads of a warp read scattered addresses | 11.4 |
+| Naive | same algorithm, neighbouring threads read neighbouring addresses | 38.5 |
+| Tiled 16x16 | each block loads tiles of A and B into shared memory once | 100.5 |
+| Tiled 32x32 | larger tiles, fewer global loads | 105.8 |
+| + Registers 2x2 | each thread computes 2x2 elements, reusing values in registers | 235.9 |
+| + Registers 4x4 | each thread computes 4x4 elements | 390.5 |
 
 ## Why a low-end GPU?
 
 On a 940MX the gap between compute and memory is extreme:
 
-| Metric | Theoretical peak |
-|---|---|
-| FP32 throughput | 384 cores × 2 FLOP × 1.242 GHz ≈ **954 GFLOP/s** |
-| DRAM bandwidth (DDR3, 64-bit) | 900 MHz × 2 × 8 B ≈ **14.4 GB/s** |
-| Ridge point (roofline) | 954 / 14.4 ≈ **66 FLOP/byte** |
+| Metric | Theoretical peak | Measured |
+|---|---:|---:|
+| FP32 throughput | 954 GFLOP/s | 907 GFLOP/s |
+| DRAM read bandwidth (DDR3, 64-bit) | 14.4 GB/s | 13.7 GB/s |
+| Ridge point (roofline) | 66 FLOP/byte | 66 FLOP/byte |
 
-A kernel needs about 66 floating-point operations per byte loaded from DRAM to
-become compute-bound. A naive matrix multiplication performs about 0.25 FLOP per
-byte if nothing is reused from caches, so this hardware makes the effect of every
-memory optimization directly visible.
-
-There are no Tensor Cores on this GPU; all work uses standard FP32 CUDA cores.
-
-## Roadmap
-
-- [x] **Environment verification**: toolchain compatibility, device properties,
-      error checking, profiler setup ([docs/environment.md](docs/environment.md))
-- [x] **CPU reference and validation**: float64 NumPy reference with an
-      error-bound based tolerance and self-tests
-- [x] **Naive CUDA kernel**: one thread per output element, with a controlled
-      experiment on memory coalescing
-- [x] **Benchmarking**: CPU vs GPU, kernel time vs end-to-end time, every run validated
-- [ ] **Shared-memory tiling**
-- [ ] **Further optimizations**: thread coarsening / register tiling, launch configuration
-- [ ] **Profiling and analysis** with `nvprof`
-- [ ] **Final write-up** with roofline analysis
-
-## Correctness validation
-
-GPU results are compared with a float64 reference computed by NumPy. Instead of a
-fixed tolerance, each element is checked against a standard floating-point error
-bound for dot products (Higham, *Accuracy and Stability of Numerical Algorithms*):
-
-```
-|C_gpu[i][j] - C_ref[i][j]| <= gamma(K + 1) * (|A| @ |B|)[i][j]
-gamma(n) = n*u / (1 - n*u),   u = 2^-24
-```
-
-The bound holds for any summation order (with or without FMA), so a correct
-implementation is never rejected, while it remains orders of magnitude tighter
-than the error produced by typical indexing bugs. The validator itself is tested
-against known-good results, single corrupted elements, transposed operands, NaNs
-and malformed files (`python/test_reference.py`).
+A kernel needs about 66 floating-point operations per DRAM byte to become
+compute-bound, so the effect of every memory optimization is directly visible. There
+are no Tensor Cores on this GPU; all work uses standard FP32 CUDA cores.
 
 ## Results
 
-Median kernel throughput in GFLOP/s (higher is better). NumPy runs on the CPU.
+Median kernel throughput in GFLOP/s (higher is better). NumPy runs on the CPU
+(Intel Core i5-7200U).
 
 | N | Uncoalesced | Naive | Tiled 16x16 | Tiled 32x32 | + Registers 2x2 | + Registers 4x4 | NumPy (CPU) |
 |---:|---:|---:|---:|---:|---:|---:|---:|
@@ -74,12 +48,6 @@ Median kernel throughput in GFLOP/s (higher is better). NumPy runs on the CPU.
 | 2048 | not run (TDR limit) | 33.3 | 87.7 | 100.8 | 179.1 | 356.3 | 85.7 |
 
 ![Throughput](results/throughput.png)
-
-- **Shared-memory tiling** makes the kernel about 3x faster than the naive version
-  for N >= 512.
-- **Register tiling** (each thread computes 4x4 elements of C) raises that to about
-  10x, or 37-41% of the GPU's theoretical FP32 peak.
-- Every result passes the float64 error-bound check.
 
 ### End to end against NumPy
 
@@ -101,22 +69,42 @@ isolated, so the last column gives the range of medians over seven benchmark run
 With pinned buffers the GPU is faster than every NumPy run for N >= 1024. For small
 matrices the transfers dominate and the CPU usually wins.
 
-**Pinned memory** cuts end-to-end time by about 7-10% for N >= 256. Allocating the
-pinned buffers is not included above: at N = 2048 it costs about 16 ms once, against
-a saving of about 6 ms per multiplication, so it only pays off when buffers are
-reused.
+Pinned memory cuts end-to-end time by about 7-10% for N >= 256. Allocating the
+buffers is not included above: at N = 2048 it costs about 16 ms once, against a
+saving of about 6 ms per multiplication, so it only pays off when buffers are reused.
 
-### Why
+## What explains the speedups
 
-Hardware counters explain the speedups: the uncoalesced kernel makes 4.25x more L2
-transactions than the naive one, shared memory is the main limit of the 32x32 tiled
-kernel, and register tiling relieves it. See [docs/profiling.md](docs/profiling.md).
+- **Coalescing:** the uncoalesced kernel makes 4.25x more L2 transactions than the
+  naive one and is 3.4-4.4x slower at the profiled sizes, although both read a
+  similar amount from DRAM.
+- **Shared-memory tiling** cuts L2 transactions by up to 16x. After that, shared
+  memory itself becomes the main limit of the 32x32 kernel.
+- **Register tiling** relieves shared memory by reusing each loaded value several
+  times, and also halves the L2 traffic again with 4x4 elements per thread.
+- **What remains:** the best kernel is close to the DRAM bandwidth limit. Going
+  further would need less DRAM traffic, for example an extra level of blocking for
+  the L2 cache.
 
-The roofline plot compares each kernel with the measured limits of the GPU. The best
-kernel reaches 84% of what DRAM bandwidth allows at N = 512. See
-[docs/roofline.md](docs/roofline.md).
+Details: [docs/profiling.md](docs/profiling.md) for the hardware counters and
+[docs/roofline.md](docs/roofline.md) for the roofline analysis.
 
-![Roofline](results/roofline.png)
+## Correctness validation
+
+GPU results are compared with a float64 reference computed by NumPy. Instead of a
+fixed tolerance, each element is checked against a standard floating-point error
+bound for dot products (Higham, *Accuracy and Stability of Numerical Algorithms*):
+
+```
+|C_gpu[i][j] - C_ref[i][j]| <= gamma(K + 1) * (|A| @ |B|)[i][j]
+gamma(n) = n*u / (1 - n*u),   u = 2^-24
+```
+
+The bound holds for any summation order (with or without FMA), so a correct
+implementation is not rejected, while typical indexing bugs exceed it by orders of
+magnitude. The validator itself is tested against known-good results, single
+corrupted elements, transposed operands, NaNs and malformed files
+(`python/test_reference.py`).
 
 ## Repository layout
 
@@ -128,6 +116,8 @@ include/
 src/
   main.cu               load, upload, warm-up, time, download, save
   kernels/naive.cu      naive kernels (coalesced and uncoalesced mapping)
+  kernels/tiled.cu      shared-memory tiling (16x16 and 32x32)
+  kernels/regtiled.cu   shared-memory plus register tiling (2x2 and 4x4)
 python/
   matrix_io.py          binary matrix format shared with the CUDA programs
   generate.py           reproducible random inputs A (M×K), B (K×N)
@@ -135,14 +125,19 @@ python/
   validate.py           command-line validation of a GPU result file
   test_reference.py     self-tests for I/O and validation
   benchmark.py          runs all kernels and NumPy over a set of sizes
-  plot_results.py       throughput and time plots from the benchmark CSV
+  profile_kernels.py    collects hardware counters with nvprof
+  plot_results.py       throughput and time plots
+  plot_roofline.py      roofline plot
 scripts/
   build.bat             build script (CUDA 11.0 + MSVC 14.29)
 tools/
   env_test.cu           device query and kernel smoke test
-results/                benchmark CSV, metadata and plots
+  peak_test.cu          measures DRAM bandwidth and FP32 peak
+results/                CSV data, run metadata and plots
 docs/
   environment.md        hardware, toolchain, build flags, platform constraints
+  profiling.md          why each kernel runs at its speed
+  roofline.md           distance of each kernel from the hardware limits
 ```
 
 Matrices are stored in a small binary format: a 12-byte header (`"MTRX"`,
@@ -152,10 +147,10 @@ Matrices are stored in a small binary format: a 12-byte header (`"MTRX"`,
 
 ### Requirements
 
-- Windows 10, NVIDIA GPU with compute capability 5.0 or newer
+- Windows 10 and an NVIDIA GPU (developed and tested only on a GeForce 940MX)
 - CUDA Toolkit 11.0
 - Visual Studio with the MSVC v142 (14.29) toolset
-- Python 3 with NumPy and Matplotlib
+- Python 3 with NumPy and Matplotlib (`requirements.txt`)
 
 The exact versions used and the reasons behind each build flag are documented in
 [docs/environment.md](docs/environment.md). Paths at the top of
@@ -168,7 +163,7 @@ scripts\build.bat
 build\env_test.exe
 ```
 
-### Run
+### Benchmark
 
 ```powershell
 py -m venv .venv
@@ -180,12 +175,22 @@ python python/benchmark.py
 python python/plot_results.py
 ```
 
-A single kernel can also be run and validated by hand:
+### Profile and roofline
+
+`profile_kernels.py` reads hardware counters and needs an elevated PowerShell.
+
+```powershell
+build\peak_test.exe results\peak.csv
+python python/profile_kernels.py
+python python/plot_roofline.py
+```
+
+### Run a single kernel
 
 ```powershell
 python python/generate.py --m 1000 --k 777 --n 513
-build\matmul.exe data\1000x777x513_seed0 naive
-python python/validate.py data\1000x777x513_seed0 data\1000x777x513_seed0\C_naive.bin
+build\matmul.exe data\1000x777x513_seed0 reg_4x4
+python python/validate.py data\1000x777x513_seed0 data\1000x777x513_seed0\C_reg_4x4.bin
 ```
 
 ## Platform notes
@@ -195,3 +200,7 @@ python python/validate.py data\1000x777x513_seed0 data\1000x777x513_seed0\C_naiv
 - The idle GPU runs at reduced clocks; benchmarks use warm-up iterations and
   repeated measurements.
 - `nvprof` is used for profiling because Nsight Compute does not support Maxwell.
+
+## License
+
+[MIT](LICENSE)
